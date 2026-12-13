@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gráficas · Usuarios de servicios sociales (datos anonimizados)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --fondo: #f6f4ef;
+    --tarjeta: #ffffff;
+    --texto: #2b2b2b;
+    --suave: #6b6b6b;
+    --acento: #2f6f73;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--fondo);
+    color: var(--texto);
+  }
+  header {
+    background: var(--acento);
+    color: #fff;
+    padding: 32px 20px 28px;
+    text-align: center;
+  }
+  header h1 { margin: 0 0 8px; font-size: 1.9rem; }
+  header p { margin: 0; opacity: .9; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 40px; }
+  .resumen {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .dato {
+    background: var(--tarjeta);
+    border-radius: 12px;
+    padding: 18px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.06);
+    text-align: center;
+    opacity: 0;
+    transform: translateY(15px);
+    animation: aparecer .6s ease forwards;
+  }
+  .dato:nth-child(2) { animation-delay: .15s; }
+  .dato:nth-child(3) { animation-delay: .3s; }
+  .dato:nth-child(4) { animation-delay: .45s; }
+  .dato .numero { font-size: 2rem; font-weight: 700; color: var(--acento); }
+  .dato .etiqueta { color: var(--suave); font-size: .9rem; }
+  .graficas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+    gap: 20px;
+  }
+  .tarjeta {
+    background: var(--tarjeta);
+    border-radius: 12px;
+    padding: 18px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.06);
+  }
+  .tarjeta h2 { margin: 0 0 4px; font-size: 1.1rem; }
+  .tarjeta p { margin: 0 0 12px; color: var(--suave); font-size: .88rem; }
+  .lienzo { position: relative; height: 300px; }
+  .boton {
+    display: block;
+    margin: 28px auto 0;
+    background: var(--acento);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 22px;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  .boton:hover { opacity: .9; }
+  footer { text-align: center; color: var(--suave); font-size: .85rem; padding: 0 16px 30px; }
+  @keyframes aparecer { to { opacity: 1; transform: none; } }
+  @media (max-width: 520px) { .graficas { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Usuarios de servicios sociales de la provincia de Cádiz</h1>
+  <p>Gráficos animados a partir de los datos anonimizados (archivo <code>datos/datos_anonimizados.csv</code>)</p>
+</header>
+
+<main>
+  <section class="resumen">
+    <div class="dato"><div class="numero" id="total">0</div><div class="etiqueta">personas usuarias</div></div>
+    <div class="dato"><div class="numero" id="municipios">0</div><div class="etiqueta">municipios</div></div>
+    <div class="dato"><div class="numero" id="edadMedia">0</div><div class="etiqueta">edad media (años)</div></div>
+    <div class="dato"><div class="numero" id="desempleo">0</div><div class="etiqueta">% en desempleo</div></div>
+  </section>
+
+  <section class="graficas">
+    <div class="tarjeta">
+      <h2>Personas usuarias por municipio</h2>
+      <p>Número de personas atendidas en cada población.</p>
+      <div class="lienzo"><canvas id="graficoPoblacion"></canvas></div>
+    </div>
+    <div class="tarjeta">
+      <h2>Situación laboral</h2>
+      <p>Reparto de las personas usuarias según su situación laboral.</p>
+      <div class="lienzo"><canvas id="graficoSituacion"></canvas></div>
+    </div>
+    <div class="tarjeta">
+      <h2>Tramos de edad</h2>
+      <p>Cuántas personas hay en cada grupo de edad.</p>
+      <div class="lienzo"><canvas id="graficoTramos"></canvas></div>
+    </div>
+    <div class="tarjeta">
+      <h2>Edad media por municipio</h2>
+      <p>Media de edad de las personas usuarias en cada población.</p>
+      <div class="lienzo"><canvas id="graficoEdadMedia"></canvas></div>
+    </div>
+    <div class="tarjeta" style="grid-column: 1 / -1;">
+      <h2>Situación laboral en cada municipio</h2>
+      <p>Comparación de la situación laboral entre poblaciones.</p>
+      <div class="lienzo"><canvas id="graficoCruce"></canvas></div>
+    </div>
+  </section>
+
+  <button class="boton" id="repetir">↻ Repetir animaciones</button>
+</main>
+
+<footer>
+  Datos ficticios y anonimizados · Informática para el Trabajo Social · Universidad de Cádiz
+</footer>
+
+<script>
+// Copia de seguridad de los datos, por si la página se abre sin servidor
+// (al hacer doble clic en el archivo el navegador no deja leer el CSV).
+const CSV_RESPALDO = `Código,Población,Situación laboral,Edad,Tramo de edad
+USR-01,Jerez de la Frontera,Desempleada,42,30-44
+USR-02,Jerez de la Frontera,Activo,55,45-64
+USR-03,Jerez de la Frontera,Estudiante,17,0-17
+USR-04,Jerez de la Frontera,Jubilado,68,65 o más
+USR-05,Jerez de la Frontera,Estudiante,18,18-29
+USR-06,Jerez de la Frontera,Activo,31,30-44
+USR-07,Jerez de la Frontera,Estudiante,15,0-17
+USR-08,Jerez de la Frontera,Desempleado,35,30-44
+USR-09,Jerez de la Frontera,Activa,50,45-64
+USR-10,Algeciras,Jubilado,64,45-64
+USR-11,Algeciras,Desempleada,19,18-29
+USR-12,Algeciras,Jubilado,77,65 o más
+USR-13,Algeciras,Estudiante,12,0-17
+USR-14,Algeciras,Activo,37,30-44
+USR-15,Algeciras,Estudiante,24,18-29
+USR-16,Algeciras,Activo,46,45-64
+USR-17,Algeciras,Desempleada,33,30-44
+USR-18,Chiclana de la Frontera,Activo,56,45-64
+USR-19,Chiclana de la Frontera,Desempleada,21,18-29
+USR-20,Chiclana de la Frontera,Activo,28,18-29
+USR-21,Chiclana de la Frontera,Activa,38,30-44
+USR-22,Chiclana de la Frontera,Estudiante,10,0-17
+USR-23,Chiclana de la Frontera,Desempleada,45,45-64
+USR-24,Chiclana de la Frontera,Activo,23,18-29
+USR-25,Chiclana de la Frontera,Jubilada,71,65 o más
+USR-26,San Fernando,Activo,34,30-44
+USR-27,San Fernando,Desempleada,47,45-64
+USR-28,San Fernando,Estudiante,16,0-17
+USR-29,San Fernando,Activa,59,45-64
+USR-30,San Fernando,Activo,27,18-29
+USR-31,San Fernando,Activa,52,45-64
+USR-32,San Fernando,Activo,25,18-29
+USR-33,San Fernando,Estudiante,14,0-17`;
+
+const COLORES = ["#2f6f73", "#e07a5f", "#f2cc8f", "#81b29a", "#3d405b", "#b5838d"];
+const ORDEN_TRAMOS = ["0-17", "18-29", "30-44", "45-64", "65 o más"];
+const ORDEN_SITUACION = ["Activo/a", "Desempleado/a", "Estudiante", "Jubilado/a"];
+
+// Une "Activo" y "Activa" (etc.) en una sola categoría
+function normalizarSituacion(texto) {
+  const t = texto.trim().toLowerCase();
+  if (t.startsWith("activ")) return "Activo/a";
+  if (t.startsWith("desemplead")) return "Desempleado/a";
+  if (t.startsWith("jubilad")) return "Jubilado/a";
+  if (t.startsWith("estudiante")) return "Estudiante";
+  return texto.trim();
+}
+
+function leerCSV(texto) {
+  const lineas = texto.trim().split(/\r?\n/);
+  const cabecera = lineas.shift().split(",");
+  return lineas.map(linea => {
+    const celdas = linea.split(",");
+    const fila = {};
+    cabecera.forEach((col, i) => fila[col.trim()] = (celdas[i] || "").trim());
+    return {
+      poblacion: fila["Población"],
+      situacion: normalizarSituacion(fila["Situación laboral"]),
+      edad: Number(fila["Edad"]),
+      tramo: fila["Tramo de edad"]
+    };
+  });
+}
+
+function contar(lista, clave, orden) {
+  const cuenta = {};
+  lista.forEach(p => cuenta[p[clave]] = (cuenta[p[clave]] || 0) + 1);
+  const etiquetas = orden ? orden.filter(e => cuenta[e]) : Object.keys(cuenta);
+  return { etiquetas, valores: etiquetas.map(e => cuenta[e]) };
+}
+
+// Contador animado para los números del resumen
+function animarNumero(id, final, decimales = 0) {
+  const el = document.getElementById(id);
+  const duracion = 1200;
+  const inicio = performance.now();
+  function paso(ahora) {
+    const p = Math.min((ahora - inicio) / duracion, 1);
+    const suave = 1 - Math.pow(1 - p, 3);
+    el.textContent = (final * suave).toFixed(decimales).replace(".", ",");
+    if (p < 1) requestAnimationFrame(paso);
+  }
+  requestAnimationFrame(paso);
+}
+
+Chart.defaults.font.family = '"Segoe UI", system-ui, -apple-system, sans-serif';
+Chart.defaults.color = "#444";
+const animacion = { duration: 1600, easing: "easeOutQuart" };
+let graficos = [];
+
+function dibujar(personas) {
+  graficos.forEach(g => g.destroy());
+  graficos = [];
+
+  // Resumen
+  const total = personas.length;
+  const municipios = new Set(personas.map(p => p.poblacion)).size;
+  const edadMedia = personas.reduce((s, p) => s + p.edad, 0) / total;
+  const desempleados = personas.filter(p => p.situacion === "Desempleado/a").length;
+  animarNumero("total", total);
+  animarNumero("municipios", municipios);
+  animarNumero("edadMedia", edadMedia, 1);
+  animarNumero("desempleo", desempleados / total * 100, 1);
+
+  // 1. Personas por municipio (barras horizontales)
+  const pob = contar(personas, "poblacion");
+  graficos.push(new Chart(document.getElementById("graficoPoblacion"), {
+    type: "bar",
+    data: { labels: pob.etiquetas, datasets: [{ label: "Personas", data: pob.valores, backgroundColor: COLORES[0], borderRadius: 6 }] },
+    options: {
+      indexAxis: "y", maintainAspectRatio: false, animation: { ...animacion, delay: c => c.dataIndex * 200 },
+      plugins: { legend: { display: false } },
+      scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+    }
+  }));
+
+  // 2. Situación laboral (rosco)
+  const sit = contar(personas, "situacion", ORDEN_SITUACION);
+  graficos.push(new Chart(document.getElementById("graficoSituacion"), {
+    type: "doughnut",
+    data: { labels: sit.etiquetas, datasets: [{ data: sit.valores, backgroundColor: COLORES.slice(0, sit.etiquetas.length), borderColor: "#fff", borderWidth: 3 }] },
+    options: {
+      maintainAspectRatio: false,
+      animation: { animateRotate: true, animateScale: true, duration: 1800 },
+      plugins: {
+        legend: { position: "right" },
+        tooltip: { callbacks: { label: c => ` ${c.label}: ${c.raw} (${(c.raw / total * 100).toFixed(1).replace(".", ",")} %)` } }
+      }
+    }
+  }));
+
+  // 3. Tramos de edad (columnas)
+  const tra = contar(personas, "tramo", ORDEN_TRAMOS);
+  graficos.push(new Chart(document.getElementById("graficoTramos"), {
+    type: "bar",
+    data: { labels: tra.etiquetas, datasets: [{ label: "Personas", data: tra.valores, backgroundColor: COLORES[1], borderRadius: 6 }] },
+    options: {
+      maintainAspectRatio: false, animation: { ...animacion, delay: c => c.dataIndex * 200 },
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+    }
+  }));
+
+  // 4. Edad media por municipio (línea)
+  const medias = pob.etiquetas.map(m => {
+    const grupo = personas.filter(p => p.poblacion === m);
+    return +(grupo.reduce((s, p) => s + p.edad, 0) / grupo.length).toFixed(1);
+  });
+  graficos.push(new Chart(document.getElementById("graficoEdadMedia"), {
+    type: "line",
+    data: { labels: pob.etiquetas, datasets: [{ label: "Edad media", data: medias, borderColor: COLORES[3], backgroundColor: "rgba(129,178,154,.25)", fill: true, tension: .35, pointRadius: 6, pointHoverRadius: 8 }] },
+    options: {
+      maintainAspectRatio: false, animation: { ...animacion, delay: c => c.dataIndex * 250 },
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, title: { display: true, text: "Años" } } }
+    }
+  }));
+
+  // 5. Situación laboral por municipio (barras apiladas)
+  graficos.push(new Chart(document.getElementById("graficoCruce"), {
+    type: "bar",
+    data: {
+      labels: pob.etiquetas,
+      datasets: ORDEN_SITUACION.map((s, i) => ({
+        label: s,
+        data: pob.etiquetas.map(m => personas.filter(p => p.poblacion === m && p.situacion === s).length),
+        backgroundColor: COLORES[i]
+      }))
+    },
+    options: {
+      maintainAspectRatio: false, animation: { ...animacion, delay: c => c.datasetIndex * 300 + c.dataIndex * 100 },
+      plugins: { legend: { position: "bottom" } },
+      scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } }
+    }
+  }));
+}
+
+let datosCargados = [];
+
+// Intenta leer el CSV de la carpeta datos; si no puede, usa la copia de seguridad
+fetch("datos/datos_anonimizados.csv")
+  .then(r => { if (!r.ok) throw new Error(); return r.text(); })
+  .catch(() => CSV_RESPALDO)
+  .then(texto => { datosCargados = leerCSV(texto); dibujar(datosCargados); });
+
+document.getElementById("repetir").addEventListener("click", () => dibujar(datosCargados));
+</script>
+</body>
+</html>
